@@ -164,7 +164,7 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 	}
 
 	const sendRetryRequest = async (node: BinaryNode, forceIncludeKeys = false) => {
-		const { fullMessage } = decodeMessageNode(node, authState.creds.me!.id, authState.creds.me!.lid || '')
+		const { fullMessage } = decodeMessageNode(node, authState.creds.me!.id, authState.creds.me!.lid || '', logger)
 		const { key: msgKey } = fullMessage
 		const msgId = msgKey.id!
 
@@ -759,6 +759,16 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 	}
 
 	const handleMessage = async (node: BinaryNode) => {
+		// === CUSTOM URGENT FIX: Resolve @lid before decryption ===
+		if (node.attrs?.from?.includes('@lid') && node.attrs.sender_pn) {
+			logger?.debug({ from: node.attrs.from, to: node.attrs.sender_pn }, 'resolving @lid before decryption')
+			node.attrs.from = node.attrs.sender_pn
+		}
+		if (node.attrs?.participant?.includes('@lid') && node.attrs.participant_pn) {
+			logger?.debug({ from: node.attrs.participant, to: node.attrs.participant_pn }, 'resolving @lid participant before decryption')
+			node.attrs.participant = node.attrs.participant_pn
+		}
+
 		if (shouldIgnoreJid(node.attrs.from) && node.attrs.from !== '@s.whatsapp.net') {
 			logger.debug({ key: node.attrs.key }, 'ignored message')
 			await sendMessageAck(node)
@@ -778,7 +788,7 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 
 		if (getBinaryNodeChild(node, 'unavailable') && !encNode) {
 			await sendMessageAck(node)
-			const { key } = decodeMessageNode(node, authState.creds.me!.id, authState.creds.me!.lid || '').fullMessage
+			const { key } = decodeMessageNode(node, authState.creds.me!.id, authState.creds.me!.lid || '', logger).fullMessage
 			response = await requestPlaceholderResend(key)
 			if (response === 'RESOLVED') {
 				return

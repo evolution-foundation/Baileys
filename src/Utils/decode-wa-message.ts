@@ -47,14 +47,14 @@ type MessageType =
  * Decode the received node as a message.
  * @note this will only parse the message, not decrypt it
  */
-export function decodeMessageNode(stanza: BinaryNode, meId: string, meLid: string) {
+export function decodeMessageNode(stanza: BinaryNode, meId: string, meLid: string, logger?: ILogger) {
 	let msgType: MessageType
 	let chatId: string
 	let author: string
 
 	const msgId = stanza.attrs.id
 	const from = stanza.attrs.from
-	const participant: string | undefined = stanza.attrs.participant
+	let participant: string | undefined = stanza.attrs.participant
 	const recipient: string | undefined = stanza.attrs.recipient
 
 	const isMe = (jid: string) => areJidsSameUser(jid, meId)
@@ -106,6 +106,17 @@ export function decodeMessageNode(stanza: BinaryNode, meId: string, meLid: strin
 	const fromMe = (isLidUser(from) ? isMeLid : isMe)(stanza.attrs.participant || stanza.attrs.from)
 	const pushname = stanza?.attrs?.notify
 
+	// === CUSTOM PATCH: @lid Resolution (Fix Bad MAC) ===
+	// Resolve @lid immediately to prevent decryption errors
+	if (chatId && chatId.includes('@lid') && stanza?.attrs?.sender_pn) {
+		logger?.debug({ tag: 'connection' }, '@lid resolution: ' + chatId + ' -> ' + stanza.attrs.sender_pn)
+		chatId = stanza.attrs.sender_pn
+	}
+	if (participant && participant.includes('@lid') && stanza?.attrs?.participant_pn) {
+		logger?.debug({ tag: 'connection' }, '@lid participant resolution: ' + participant + ' -> ' + stanza.attrs.participant_pn)
+		participant = stanza.attrs.participant_pn
+	}
+
 	const key: WAMessageKey = {
 		remoteJid: chatId,
 		fromMe,
@@ -143,7 +154,7 @@ export const decryptMessageNode = (
 	repository: SignalRepository,
 	logger: ILogger
 ) => {
-	const { fullMessage, author, sender } = decodeMessageNode(stanza, meId, meLid)
+	const { fullMessage, author, sender } = decodeMessageNode(stanza, meId, meLid, logger)
 	return {
 		fullMessage,
 		category: stanza.attrs.category,
